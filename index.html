@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ケルト結び目 SVG</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  svg { display: block; border-radius: 12px; max-width: 100%; height: auto; background: #0f172a; }
+  .slider { width: 100%; }
+</style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+<div class="max-w-6xl mx-auto p-4">
+  <header class="mb-4">
+    <h1 class="text-2xl md:text-3xl font-bold">ケルト結び目 SVG</h1>
+    <p class="text-slate-400 text-sm">n × m グリッドで自動編込パターンを生成。over/under の振分はシード自動。</p>
+  </header>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <div class="lg:col-span-2 bg-slate-800 rounded-lg p-3">
+      <div id="svgWrap"></div>
+    </div>
+
+    <div class="bg-slate-800 rounded-lg p-4 space-y-4">
+      <div>
+        <label class="block text-sm font-semibold mb-1">グリッド</label>
+        <div class="grid grid-cols-3 gap-1">
+          <button data-g="2" class="gBtn bg-slate-700 hover:bg-indigo-600 rounded px-1 py-1 text-xs">2x2</button>
+          <button data-g="3" class="gBtn bg-slate-700 hover:bg-indigo-600 rounded px-1 py-1 text-xs">3x3</button>
+          <button data-g="4" class="gBtn bg-indigo-600 rounded px-1 py-1 text-xs">4x4</button>
+          <button data-g="5" class="gBtn bg-slate-700 hover:bg-indigo-600 rounded px-1 py-1 text-xs">5x5</button>
+          <button data-g="6" class="gBtn bg-slate-700 hover:bg-indigo-600 rounded px-1 py-1 text-xs">6x6</button>
+          <button data-g="8" class="gBtn bg-slate-700 hover:bg-indigo-600 rounded px-1 py-1 text-xs">8x8</button>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-sm font-semibold mb-1">形状</label>
+        <div class="grid grid-cols-2 gap-1">
+          <button data-shape="arc" class="shBtn bg-indigo-600 rounded px-2 py-1 text-sm">円弧</button>
+          <button data-shape="line" class="shBtn bg-slate-700 hover:bg-indigo-600 rounded px-2 py-1 text-sm">直線</button>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-sm font-semibold mb-1">線太さ <span id="strokeVal">8</span>px</label>
+        <input type="range" id="stroke" class="slider" min="2" max="24" value="8">
+      </div>
+      <div>
+        <label class="block text-sm font-semibold mb-1">線色相 <span id="lineHueVal">140</span></label>
+        <input type="range" id="lineHue" class="slider" min="0" max="360" value="140">
+      </div>
+      <div>
+        <label class="block text-sm font-semibold mb-1">背景色相 <span id="bgHueVal">220</span></label>
+        <input type="range" id="bgHue" class="slider" min="0" max="360" value="220">
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button id="shuffle" class="bg-fuchsia-600 hover:bg-fuchsia-500 rounded px-2 py-2 text-sm font-semibold">シード更新</button>
+        <button id="exportSvg" class="bg-amber-600 hover:bg-amber-500 rounded px-2 py-2 text-sm font-semibold">SVG 書出</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="exportPng" class="bg-emerald-600 hover:bg-emerald-500 rounded px-2 py-2 text-sm font-semibold">PNG 書出</button>
+        <button id="saveFav" class="bg-slate-700 hover:bg-slate-600 rounded px-2 py-2 text-sm">お気に入り保存</button>
+      </div>
+      <button id="clearFav" class="w-full bg-slate-700 hover:bg-slate-600 rounded px-2 py-2 text-sm">お気に入り全削除</button>
+    </div>
+  </div>
+
+  <section class="mt-6 bg-slate-800 rounded-lg p-4">
+    <h2 class="font-semibold mb-2">プリセット（8 種）</h2>
+    <div id="presetList" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+  </section>
+
+  <section class="mt-6 bg-slate-800 rounded-lg p-4">
+    <h2 class="font-semibold mb-2">お気に入り <span id="favCount" class="text-slate-400 text-sm"></span></h2>
+    <div id="favList" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2"></div>
+  </section>
+
+  <footer class="mt-6 text-center text-slate-500 text-xs">App Factory 557 / 2026-06-13</footer>
+</div>
+
+<script>
+(function(){
+  const SLUG = "557-celtic-knot-svg";
+  const KEY = SLUG + ":favs";
+  const SIZE = 800;
+  const wrap = document.getElementById("svgWrap");
+
+  const state = {
+    g: 4, shape: "arc", stroke: 8, lineHue: 140, bgHue: 220, seed: 12345
+  };
+
+  const PRESETS = [
+    { name: "翠 4x4 円弧", g:4, shape:"arc", stroke:8, lineHue:140, bgHue:220, seed:12345 },
+    { name: "金 3x3 円弧", g:3, shape:"arc", stroke:12, lineHue:45, bgHue:230, seed:777 },
+    { name: "蒼 5x5 円弧", g:5, shape:"arc", stroke:6, lineHue:210, bgHue:240, seed:42 },
+    { name: "朱 4x4 直線", g:4, shape:"line", stroke:10, lineHue:10, bgHue:0, seed:9999 },
+    { name: "紫 6x6 円弧", g:6, shape:"arc", stroke:5, lineHue:280, bgHue:260, seed:31415 },
+    { name: "銀 8x8 直線細", g:8, shape:"line", stroke:3, lineHue:200, bgHue:220, seed:271828 },
+    { name: "桃 2x2 太", g:2, shape:"arc", stroke:20, lineHue:330, bgHue:350, seed:1 },
+    { name: "翡翠 5x5 直線", g:5, shape:"line", stroke:7, lineHue:160, bgHue:180, seed:2024 }
+  ];
+
+  function mulberry32(a){
+    return function(){
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = a;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function buildSVG(){
+    const bg = `hsl(${state.bgHue} 50% 12%)`;
+    const line = `hsl(${state.lineHue} 70% 60%)`;
+    const shadow = `hsl(${state.lineHue} 70% 25%)`;
+    const g = state.g;
+    const cell = SIZE / g;
+    const half = cell / 2;
+    const sw = state.stroke;
+    const swOuter = sw + 6;
+
+    const rnd = mulberry32(state.seed);
+    // variant per cell: 0 = NW-SE diag, 1 = NE-SW diag
+    const variants = [];
+    for (let i = 0; i < g * g; i++) variants.push(rnd() < 0.5 ? 0 : 1);
+
+    // weaving order: use a checkerboard for over/under
+    const overOrder = [];
+    for (let iy = 0; iy < g; iy++){
+      for (let ix = 0; ix < g; ix++){
+        overOrder.push((ix + iy) % 2);
+      }
+    }
+
+    let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SIZE} ${SIZE}" width="${SIZE}" height="${SIZE}">`;
+    svg += `<rect width="100%" height="100%" fill="${bg}"/>`;
+
+    function cellPaths(ix, iy, v){
+      const x = ix * cell, y = iy * cell;
+      // Two strands per cell: each connects opposite edge midpoints
+      // v=0: NW-SE (top to right) + (left to bottom)
+      // v=1: NE-SW (top to left) + (right to bottom)
+      const T = [x + half, y];
+      const R = [x + cell, y + half];
+      const B = [x + half, y + cell];
+      const L = [x, y + half];
+      let a, b;
+      if (v === 0){ a = [T, R]; b = [L, B]; }
+      else { a = [T, L]; b = [R, B]; }
+      if (state.shape === "arc"){
+        const r = half;
+        // For arcs, draw quadrant arcs connecting two edge midpoints with corner as center
+        if (v === 0){
+          const c1 = [x + cell, y];
+          const c2 = [x, y + cell];
+          a = { type:"arc", cx:c1[0], cy:c1[1], r, from:T, to:R };
+          b = { type:"arc", cx:c2[0], cy:c2[1], r, from:L, to:B };
+        } else {
+          const c1 = [x, y];
+          const c2 = [x + cell, y + cell];
+          a = { type:"arc", cx:c1[0], cy:c1[1], r, from:T, to:L };
+          b = { type:"arc", cx:c2[0], cy:c2[1], r, from:R, to:B };
+        }
+      } else {
+        a = { type:"line", p1:a[0], p2:a[1] };
+        b = { type:"line", p1:b[0], p2:b[1] };
+      }
+      return [a, b];
+    }
+
+    function pathStr(p){
+      if (p.type === "line"){
+        return `M${p.p1[0].toFixed(2)},${p.p1[1].toFixed(2)} L${p.p2[0].toFixed(2)},${p.p2[1].toFixed(2)}`;
+      }
+      return `M${p.from[0].toFixed(2)},${p.from[1].toFixed(2)} A${p.r},${p.r} 0 0 0 ${p.to[0].toFixed(2)},${p.to[1].toFixed(2)}`;
+    }
+
+    // Pass 1: outer (shadow / outline) thick
+    for (let iy = 0; iy < g; iy++){
+      for (let ix = 0; ix < g; ix++){
+        const v = variants[iy * g + ix];
+        const [a, b] = cellPaths(ix, iy, v);
+        svg += `<path d="${pathStr(a)}" stroke="${shadow}" stroke-width="${swOuter}" fill="none" stroke-linecap="round"/>`;
+        svg += `<path d="${pathStr(b)}" stroke="${shadow}" stroke-width="${swOuter}" fill="none" stroke-linecap="round"/>`;
+      }
+    }
+    // Pass 2: inner line (under)
+    for (let iy = 0; iy < g; iy++){
+      for (let ix = 0; ix < g; ix++){
+        const v = variants[iy * g + ix];
+        const [a, b] = cellPaths(ix, iy, v);
+        const over = overOrder[iy * g + ix];
+        // draw both, but the "under" one earlier (so over draws on top)
+        if (over === 0){
+          svg += `<path d="${pathStr(a)}" stroke="${line}" stroke-width="${sw}" fill="none" stroke-linecap="round"/>`;
+          svg += `<path d="${pathStr(b)}" stroke="${line}" stroke-width="${sw}" fill="none" stroke-linecap="round"/>`;
+        } else {
+          svg += `<path d="${pathStr(b)}" stroke="${line}" stroke-width="${sw}" fill="none" stroke-linecap="round"/>`;
+          svg += `<path d="${pathStr(a)}" stroke="${line}" stroke-width="${sw}" fill="none" stroke-linecap="round"/>`;
+        }
+      }
+    }
+
+    svg += `</svg>`;
+    return svg;
+  }
+
+  function render(){ wrap.innerHTML = buildSVG(); }
+
+  function syncLabels(){
+    document.getElementById("strokeVal").textContent = state.stroke;
+    document.getElementById("lineHueVal").textContent = state.lineHue;
+    document.getElementById("bgHueVal").textContent = state.bgHue;
+  }
+
+  function setActive(group, attr, val){
+    document.querySelectorAll(group).forEach(b => {
+      if (b.dataset[attr] === String(val)){
+        b.classList.add("bg-indigo-600"); b.classList.remove("bg-slate-700");
+      } else {
+        b.classList.add("bg-slate-700"); b.classList.remove("bg-indigo-600");
+      }
+    });
+  }
+
+  document.querySelectorAll(".gBtn").forEach(b => b.addEventListener("click", () => {
+    state.g = Number(b.dataset.g); setActive(".gBtn","g",state.g); render();
+  }));
+  document.querySelectorAll(".shBtn").forEach(b => b.addEventListener("click", () => {
+    state.shape = b.dataset.shape; setActive(".shBtn","shape",state.shape); render();
+  }));
+  ["stroke","lineHue","bgHue"].forEach(id => {
+    document.getElementById(id).addEventListener("input", e => {
+      state[id] = Number(e.target.value); syncLabels(); render();
+    });
+  });
+
+  document.getElementById("shuffle").addEventListener("click", () => {
+    state.seed = Math.floor(Math.random() * 1e9); render();
+  });
+
+  document.getElementById("exportSvg").addEventListener("click", () => {
+    const blob = new Blob([buildSVG()], { type: "image/svg+xml" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = SLUG + "-" + Date.now() + ".svg"; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  document.getElementById("exportPng").addEventListener("click", () => {
+    const svgStr = buildSVG();
+    const img = new Image();
+    const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    img.onload = () => {
+      const cv = document.createElement("canvas");
+      cv.width = SIZE; cv.height = SIZE;
+      cv.getContext("2d").drawImage(img, 0, 0, SIZE, SIZE);
+      const dataUrl = cv.toDataURL("image/png");
+      const a = document.createElement("a");
+      a.href = dataUrl; a.download = SLUG + "-" + Date.now() + ".png"; a.click();
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  });
+
+  function loadFavs(){ try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch(_){ return []; } }
+  function saveFavs(list){ localStorage.setItem(KEY, JSON.stringify(list.slice(0,20))); }
+
+  function applyPreset(p){
+    Object.assign(state, p);
+    document.getElementById("stroke").value = state.stroke;
+    document.getElementById("lineHue").value = state.lineHue;
+    document.getElementById("bgHue").value = state.bgHue;
+    setActive(".gBtn","g",state.g);
+    setActive(".shBtn","shape",state.shape);
+    syncLabels(); render();
+  }
+
+  function renderPresets(){
+    const root = document.getElementById("presetList");
+    root.innerHTML = "";
+    PRESETS.forEach((p, i) => {
+      const btn = document.createElement("button");
+      btn.className = "bg-slate-700 hover:bg-indigo-600 rounded px-2 py-2 text-xs";
+      btn.textContent = (i+1) + ". " + p.name;
+      btn.addEventListener("click", () => applyPreset(p));
+      root.appendChild(btn);
+    });
+  }
+
+  function renderFavs(){
+    const list = loadFavs();
+    document.getElementById("favCount").textContent = "(" + list.length + "/20)";
+    const root = document.getElementById("favList");
+    root.innerHTML = "";
+    list.forEach((f, i) => {
+      const btn = document.createElement("button");
+      btn.className = "bg-slate-700 hover:bg-indigo-600 rounded px-2 py-2 text-xs";
+      btn.textContent = "F" + (i+1);
+      btn.title = JSON.stringify(f);
+      btn.addEventListener("click", () => applyPreset(f));
+      root.appendChild(btn);
+    });
+  }
+
+  document.getElementById("saveFav").addEventListener("click", () => {
+    const list = loadFavs(); list.unshift({ ...state }); saveFavs(list); renderFavs();
+  });
+  document.getElementById("clearFav").addEventListener("click", () => {
+    if (confirm("お気に入りを全削除しますか？")){ localStorage.removeItem(KEY); renderFavs(); }
+  });
+
+  syncLabels(); renderPresets(); renderFavs(); render();
+})();
+</script>
+</body>
+</html>
